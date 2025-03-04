@@ -104,24 +104,31 @@ def create_discipline_report(course, leader, military_rank, FIO_course_leader, d
     # Словарь для хранения итогов по группам
     group_totals_rewards = {group: 0 for group in groups}
 
+    # Преобразуем даты в формат dd.MM.yyyy
+    date_from_formatted = QDate.fromString(date_from, "yyyy-MM-dd").toString("dd.MM.yyyy")
+    date_to_formatted = QDate.fromString(date_to, "yyyy-MM-dd").toString("dd.MM.yyyy")
+
     for issuer in VALID_ISSUERS:
         row = table.rows[current_row].cells
         row[0].text = issuer
         total_rewards = 0
         for i, group in enumerate(groups):
-            cursor.execute("""
-            SELECT COUNT(*) FROM promotion p
-            JOIN kursant k ON p.number_token = k.number_token
-            WHERE k.group_number = ? AND p.issued_by = ? 
-            AND p.date BETWEEN ? AND ?
-            """, (group, issuer, date_from, date_to))
-            count = cursor.fetchone()[0]
+            query = """
+                SELECT COUNT(*) FROM promotion p
+                JOIN kursant k ON p.number_token = k.number_token
+                WHERE k.group_number = ? AND p.issued_by = ? 
+                AND strftime('%d.%m.%Y', p.date) BETWEEN ? AND ?
+            """
+            params = (group, issuer, date_from_formatted, date_to_formatted)
+            print(f"Executing query: {query} with params: {params}")  # Логирование
+            cursor.execute(query, params)
+            count = cursor.fetchone()[0] or 0
             row[i + 1].text = str(count)
             total_rewards += count
-            group_totals_rewards[group] += count  # Добавляем значение в итоги группы
+            group_totals_rewards[group] += count
         row[-1].text = str(total_rewards)
         current_row += 1
-
+    
     # Добавляем строку "ИТОГО:" для поощрений
     table.rows[current_row].cells[0].text = "ИТОГО:"
     table.rows[current_row].cells[0].paragraphs[0].runs[0].bold = True
